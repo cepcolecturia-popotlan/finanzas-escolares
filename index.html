@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finanzas Escolares</title>
 <link rel="icon" id="ico" href="">
-<meta name="app-version" content="1.1.0">
+<meta name="app-version" content="1.2.0">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -137,9 +137,9 @@ remesas(){
 egresos(){
   const T={caja:'Caja chica',cheque:'Cheque',repo:'Reposición caja chica'};
   return `<div class="card"><h2>Nuevo movimiento</h2><div class="row"><label>Tipo<select id="eTipo"><option value="caja">Egreso de caja chica</option><option value="cheque">Egreso con cheque</option><option value="repo">Reposición de caja chica (cheque)</option></select></label>
-  ${campo('Fecha','eFecha',`type="date" value="${hoy()}"`)}${campo('# referencia / cheque','eRef')}</div><div class="row">${campo('Concepto','eDesc')}${campo('Monto $','eMonto','inputmode="decimal"')}<button class="pri" data-a="egreso">Guardar</button></div>
-  <p class="mut">Fondo fijo de caja chica: ${$$(db.cfg.fondo)}. Para completarlo faltan ${$$(Math.max(0,db.cfg.fondo-saldos().caja))}.</p></div>
-  <div class="card"><h2>Egresos y reposiciones</h2>${tabla(['Fecha','Tipo','Referencia','Concepto','$Monto','Estado','Registró','Modificó',''],[...db.egresos].reverse().map(e=>`<tr class="${e.est==='anulado'?'void':''}"><td>${fecha(e.f)}</td><td>${T[e.tipo]}</td><td>${esc(e.ref)}</td><td>${esc(e.desc)}${e.motivo?' ('+esc(e.motivo)+')':''}</td><td class="n">${$$(e.m)}</td>
+  ${campo('Fecha','eFecha',`type="date" value="${hoy()}"`)}${campo('# referencia / cheque','eRef')}<label id="bCant" style="display:none">Cantidad de cajas chicas<select id="eCant"><option>1</option><option>2</option><option>3</option></select></label></div><div class="row">${campo('Concepto (opcional en reposiciones)','eDesc')}<label id="bMonto">Monto $<input id="eMonto" inputmode="decimal"></label><button class="pri" data-a="egreso">Guardar</button></div><p id="ePrev" class="ok" style="margin:0 0 8px"></p>
+  <p class="mut">Monto autorizado de caja chica: ${$$(db.cfg.fondo)} · Saldo actual: ${$$(saldos().caja)}. Cada reposición solicita el monto autorizado completo, de 1 a 3 veces por cheque, sin importar el saldo.</p></div>
+  <div class="card"><h2>Egresos y reposiciones</h2>${tabla(['Fecha','Tipo','Referencia','Concepto','$Monto','Estado','Registró','Modificó',''],[...db.egresos].reverse().map(e=>`<tr class="${e.est==='anulado'?'void':''}"><td>${fecha(e.f)}</td><td>${T[e.tipo]}${e.tipo==='repo'&&e.cant>1?' ×'+e.cant:''}</td><td>${esc(e.ref)}</td><td>${esc(e.desc)}${e.motivo?' ('+esc(e.motivo)+')':''}</td><td class="n">${$$(e.m)}</td>
   <td>${e.est==='anulado'?'Anulado':e.tipo==='caja'?'Pagado':e.cobrado?'Cobrado':'Emitido'}</td><td class="who">${quien(e)}</td><td class="who">${esc(e.mod)}</td><td>${e.est==='ok'&&e.tipo!=='caja'?btn('cob',e.id,e.cobrado?'Desmarcar cobro':'Marcar cobrado'):''} ${dir()&&e.est==='ok'?btn('anE',e.id,'Anular'):''}</td></tr>`).join(''))}</div>`;
 },
 estudiantes(){
@@ -160,9 +160,9 @@ mantenimiento(){
   const c=db.cfg, v=x=>(x/100).toFixed(2);
   return `<div class="card"><h2>Categorías de ingreso</h2>${tabla(['Categoría','Estudiante','Estado',''],db.cats.map((k,i)=>`<tr><td>${esc(k.n)}</td><td>${k.est?'Obligatorio':'Opcional'}</td><td>${k.on?'Activa':'Inactiva'}</td><td>${btn('catOn',i,k.on?'Desactivar':'Activar')} ${btn('catEst',i,'Cambiar obligatoriedad')}</td></tr>`).join(''))}
   <div class="row" style="margin-top:10px">${campo('Nueva categoría','cNom')}<label>Estudiante<select id="cEst"><option value="1">Obligatorio</option><option value="0">Opcional</option></select></label><button class="pri" data-a="cat">Crear</button></div></div>
-  <div class="card"><h2>Cuenta, caja chica y saldos iniciales</h2><div class="row">${campo('Cuenta bancaria (nombre corto)','cBanco',`value="${esc(c.banco)}"`)}${campo('Fondo fijo caja chica $','cFondo',`value="${v(c.fondo)}"`)}</div>
+  <div class="card"><h2>Cuenta, caja chica y saldos iniciales</h2><div class="row">${campo('Cuenta bancaria (nombre corto)','cBanco',`value="${esc(c.banco)}"`)}${campo('Monto autorizado de caja chica $','cFondo',`value="${v(c.fondo)}"`)}</div>
   <div class="row">${campo('Inicial efectivo $','cEf',`value="${v(c.iniEf)}"`)}${campo('Inicial caja chica $','cCaja',`value="${v(c.iniCaja)}"`)}${campo('Inicial banco $','cBan',`value="${v(c.iniBanco)}"`)}<button class="pri" data-a="cfg">Guardar</button></div></div>
-  <div class="card"><h2>Usuarios con acceso</h2>${tabla(['Nombre','Correo','Rol','Estado',''],db.usuarios.map(x=>`<tr class="${x.on?'':'void'}"><td>${esc(x.nombre)}</td><td class="who">${esc(x.correo)}</td><td>${esc(x.rol)}</td><td>${x.on?'Activo':'Inactivo'}</td><td>${btn('uEd',x.correo,'Modificar')} ${x.correo===user.email?'':btn('uDel',x.correo,'Eliminar')}</td></tr>`).join(''))}
+  <div class="card"><h2>Usuarios con acceso</h2>${db.usuarios?'':'<p style="color:var(--warn)">El servidor aún no está actualizado a la versión 1.1. La administración de usuarios no estará disponible hasta publicarlo.</p>'}${tabla(['Nombre','Correo','Rol','Estado',''],(db.usuarios||[]).map(x=>`<tr class="${x.on?'':'void'}"><td>${esc(x.nombre)}</td><td class="who">${esc(x.correo)}</td><td>${esc(x.rol)}</td><td>${x.on?'Activo':'Inactivo'}</td><td>${btn('uEd',x.correo,'Modificar')} ${x.correo===user.email?'':btn('uDel',x.correo,'Eliminar')}</td></tr>`).join(''))}
   <h2 style="margin-top:14px">${uEdit===null?'Agregar usuario':'Modificar usuario'}</h2>
   <div class="row">${campo('Nombre','uNom',`value="${esc(uf.nombre)}" maxlength="60"`)}${campo('Correo de Google','uCor',`type="email" value="${esc(uf.correo)}" ${uEdit===user.email?'disabled':''}`)}
   <label>Rol<select id="uRol" ${uEdit===user.email?'disabled':''}><option ${uf.rol==='Secretaria'?'selected':''}>Secretaria</option><option ${uf.rol==='Director'?'selected':''}>Director</option></select></label>
@@ -190,12 +190,16 @@ function pintar(){
   $('#quien').innerHTML=esc(user.nombre)+'<br>'+esc(user.rol)+' · '+esc(user.email);
   const s=saldos();
   const k=(t,v,n)=>`<div class="kpi"><span>${t}</span><b>${$$(v)}</b><small>${n}</small></div>`;
-  $('#saldos').innerHTML=k('Efectivo por remesar',s.ef,'Recibos sin depositar')+k('Caja chica',s.caja,'Fondo: '+$$(db.cfg.fondo))+k('Banco (según libros)',s.banco,s.circ?'Cheques sin cobrar: '+$$(s.circ):esc(db.cfg.banco))+k('Total disponible',s.ef+s.caja+s.banco,'Suma de los tres');
+  $('#saldos').innerHTML=k('Efectivo por remesar',s.ef,'Recibos sin depositar')+k('Caja chica',s.caja,'Autorizada: '+$$(db.cfg.fondo))+k('Banco (según libros)',s.banco,s.circ?'Cheques sin cobrar: '+$$(s.circ):esc(db.cfg.banco))+k('Total disponible',s.ef+s.caja+s.banco,'Suma de los tres');
   $('#nav').innerHTML=[['recibos','Recibos'],['remesas','Remesas'],['egresos','Egresos'],['estudiantes','Estudiantes'],...(dir()?[['mantenimiento','Mantenimiento']]:[])].map(t=>`<button data-tab="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('');
   $('#alumnos').innerHTML=db.alumnos.map(a=>`<option value="${esc(a.nie+' · '+a.n)}">${esc(grupo(ultima(a)))}</option>`).join('');
   $('#vista').innerHTML=V[tab]();
   if(tab==='recibos')totalRecibo();
+  if(tab==='egresos')ajustarEgreso();
 }
+function ajustarEgreso(){const t=$('#eTipo');if(!t)return;const r=t.value==='repo',n=+$('#eCant').value,f=db.cfg.fondo,c=saldos().caja;
+  $('#bMonto').style.display=r?'none':'';$('#bCant').style.display=r?'':'none';
+  $('#ePrev').textContent=r?(f>0?`Cheque por ${$$(n*f)} (${n} × ${$$(f)}). La caja chica quedará en ${$$(c+n*f)}.`:'Configure el monto autorizado de caja chica en Mantenimiento.'):''}
 function totalRecibo(){$('#rTot').textContent='Total: '+$$(suma(lineas,l=>cents(l.m||0)||0))}
 
 /* ---------- Carga de estudiantes desde PDF de SIGES ---------- */
@@ -225,18 +229,24 @@ function analizarSiges(pags){
   /* Los encabezados están centrados y no coinciden con el x de los datos: se usan como referencia con holgura. */
   const eb=cols.est-12,vb=(cols.vig??cols.est+65)-10,ob=(cols.obs??1e9)-10;
   const J=(a,lo,hi)=>limpia(a.filter(i=>i.x>=lo&&i.x<hi).map(i=>i.t).join(' '));
-  const rows=[],avisos=[],vistos=new Set();let prev=null,nameX=null;
-  pags.forEach(filas=>{prev=null;filas.forEach(f=>{
-    const it=f.it;
-    if(it.length>=2&&/^\d{1,4}$/.test(it[0].t)&&/^\d{7,8}$/.test(it[1].t)){
-      const rest=it.slice(2);nameX??=rest[0]?.x??cols.nom;
-      const r={no:+it[0].t,nie:it[1].t,n:J(rest,0,eb),e:J(rest,eb,vb),v:J(rest,vb,ob),y:f.y};
-      if(!r.n){avisos.push('Fila '+r.no+' sin nombre: se omitió.');prev=null;return}
-      if(vistos.has(r.nie)){avisos.push('NIE repetido en el PDF ('+r.nie+'): se tomó la primera fila.');prev=null;return}
-      vistos.add(r.nie);rows.push(r);prev=r;
-    }else if(prev&&nameX!=null&&prev.y-f.y<14&&it.every(i=>i.x>=nameX-4&&i.x<eb)){prev.n=limpia(prev.n+' '+J(it,0,eb));prev.y=f.y}
-    else prev=null;
-  })});
+  const rows=[],avisos=[],vistos=new Set();
+  const esAnc=f=>f.it.length>=2&&/^\d{1,4}$/.test(f.it[0].t)&&/^\d{7,8}$/.test(f.it[1].t);
+  /* x donde empieza el nombre: primer texto a la izquierda de "Estado" en cualquier fila de estudiante */
+  let nameX=null;pags.forEach(fl=>fl.filter(esAnc).forEach(f=>{const t=f.it.slice(2).find(i=>i.x<eb);if(t&&(nameX==null||t.x<nameX))nameX=t.x}));
+  nameX??=cols.nom;
+  pags.forEach(filas=>{
+    const anc=filas.filter(esAnc).map(f=>{const rest=f.it.slice(2);return{no:+f.it[0].t,nie:f.it[1].t,e:J(rest,eb,vb),v:J(rest,vb,ob),y:f.y,partes:[{y:f.y,t:J(rest,0,eb)}].filter(x=>x.t)}});
+    /* Los nombres largos se parten en 2 líneas, centradas verticalmente respecto al No./NIE (una arriba y otra abajo):
+       cada línea suelta se asigna a la fila de estudiante MÁS CERCANA, no a la anterior. */
+    filas.filter(f=>!esAnc(f)&&f.it.every(i=>i.x>=nameX-4&&i.x<eb)).forEach(f=>{
+      let mejor=null;anc.forEach(a=>{const d=Math.abs(a.y-f.y);if(d<=12&&(!mejor||d<mejor.d))mejor={a,d}});
+      if(mejor)mejor.a.partes.push({y:f.y,t:J(f.it,0,eb)})});
+    anc.forEach(a=>{
+      a.n=limpia(a.partes.sort((p,q)=>q.y-p.y).map(x=>x.t).join(' ')).toLocaleUpperCase('es');
+      if(!a.n){avisos.push('Fila '+a.no+' sin nombre: se omitió.');return}
+      if(vistos.has(a.nie)){avisos.push('NIE repetido en el PDF ('+a.nie+'): se tomó la primera fila.');return}
+      vistos.add(a.nie);rows.push(a)});
+  });
   if(!rows.length)throw new Falta('Se encontró la tabla pero no filas de estudiantes.');
   const nums=rows.map(r=>r.no).sort((a,b)=>a-b);const falt=[];for(let i=1;i<nums[nums.length-1];i++)if(!nums.includes(i))falt.push(i);
   if(falt.length)avisos.push('Faltan filas en la numeración del PDF: '+falt.slice(0,10).join(', ')+'. Verifique que el PDF esté completo.');
@@ -340,9 +350,12 @@ async remesa(){
   exige(nums.length,'Seleccione al menos un recibo.');exige(f,'Indique la fecha.');exige(tx,'Digite el # de transacción.');
   aviso('Guardando…');const j=await api('crearRemesa',{f,tx,nums});pintar();aviso(j.msg)},
 async egreso(){
-  const m=cents(val('eMonto')),f=val('eFecha'),ref=val('eRef'),desc=val('eDesc');
-  exige(f,'Indique la fecha.');exige(ref,'Digite el número de referencia.');exige(desc,'Indique el concepto.');exige(m>0,'Monto no válido.');
-  aviso('Guardando…');const j=await api('crearEgreso',{tipo:val('eTipo'),f,ref,desc,m});pintar();aviso(j.msg)},
+  const tipo=val('eTipo'),f=val('eFecha'),ref=val('eRef'),desc=val('eDesc');
+  exige(f,'Indique la fecha.');exige(ref,'Digite el número de referencia.');
+  let datos;
+  if(tipo==='repo'){exige(db.cfg.fondo>0,'Configure primero el monto autorizado de caja chica en Mantenimiento.');datos={tipo,f,ref,desc,n:+val('eCant')}}
+  else{const m=cents(val('eMonto'));exige(desc,'Indique el concepto.');exige(m>0,'Monto no válido.');datos={tipo,f,ref,desc,m}}
+  aviso('Guardando…');const j=await api('crearEgreso',datos);pintar();aviso(j.msg)},
 async cob(id){await api('marcarCobrado',{id:+id});pintar()},
 anR(id){const r=db.recibos.find(x=>x.num===+id);exige(!r.rem,'Está remesado. Anule primero la remesa.');pedirMotivo('Anular recibo '+num4(r.num),m=>api('anularRecibo',{num:r.num,motivo:m}))},
 anM(id){const x=db.remesas.find(y=>y.id===+id);exige(saldos().banco>=x.m,'El banco quedaría en negativo.');pedirMotivo('Anular remesa '+x.tx,m=>api('anularRemesa',{id:x.id,motivo:m}))},
@@ -357,14 +370,14 @@ async impSi(){
   const j=await api('importarEstudiantes',{anio:imp.anio,g:imp.g,s:imp.s,t:imp.t,sedeCod:imp.sedeCod,sede:imp.sede,rows:imp.rows.map(r=>({nie:r.nie,n:r.n,e:r.e,v:r.v}))});
   imp=null;fAnio=y;fGrupo='';pintar();aviso(j.msg)},
 impNo(){imp=null;$('#impRes').innerHTML=''},
-uEd(c){const x=db.usuarios.find(u=>u.correo===c);exige(x,'Usuario no encontrado.');uEdit=c;uf={nombre:x.nombre,correo:x.correo,rol:x.rol,on:x.on};pintar();$('#uNom').focus()},
+uEd(c){const x=(db.usuarios||[]).find(u=>u.correo===c);exige(x,'Usuario no encontrado.');uEdit=c;uf={nombre:x.nombre,correo:x.correo,rol:x.rol,on:x.on};pintar();$('#uNom').focus()},
 uCancel(){uEdit=null;uf={nombre:'',correo:'',rol:'Secretaria',on:true};pintar()},
 async uGuardar(){
   const nombre=val('uNom'),correo=val('uCor').toLowerCase(),propio=uEdit===user.email;
   exige(nombre,'Escriba el nombre.');exige(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo),'Correo no válido.');
   const j=await api('guardarUsuario',{orig:uEdit,nombre,correo,rol:propio?user.rol:val('uRol'),on:propio?true:val('uOn')==='1'});
   uEdit=null;uf={nombre:'',correo:'',rol:'Secretaria',on:true};pintar();aviso(j.msg)},
-uDel(c){const x=db.usuarios.find(u=>u.correo===c);exige(x,'Usuario no encontrado.');exige(c!==user.email,'No puede eliminar su propia cuenta.');
+uDel(c){const x=(db.usuarios||[]).find(u=>u.correo===c);exige(x,'Usuario no encontrado.');exige(c!==user.email,'No puede eliminar su propia cuenta.');
   pedirMotivo('Eliminar el acceso de '+x.nombre+' ('+c+'). Esta acción no se puede deshacer.',m=>api('eliminarUsuario',{correo:c,motivo:m}))},
 async cfg(){const v=['cFondo','cEf','cCaja','cBan'].map(i=>cents(val(i)));exige(v.every(x=>x>=0),'Revise los montos.');
   const j=await api('guardarConfig',{banco:val('cBanco'),fondo:v[0],iniEf:v[1],iniCaja:v[2],iniBanco:v[3]});pintar();aviso(j.msg)}
@@ -384,6 +397,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(imp&&{iAnio:'anio',iG:'g',iS:'s',iT:'t'}[t.id]){imp[{iAnio:'anio',iG:'g',iS:'s',iT:'t'}[t.id]]=limpia(t.value);actualizarImp()}
   if(t.classList.contains('chk'))$('#mTot').textContent='Seleccionado: '+$$(suma([...document.querySelectorAll('.chk:checked')],c=>total(db.recibos.find(r=>r.num===+c.value))))});
 document.addEventListener('change',async e=>{const t=e.target;
+  if(t.id==='eTipo'||t.id==='eCant')ajustarEgreso();
   if(t.id==='pdf'){const f=t.files[0];if(!f)return;try{await cargarPdf(f)}catch(x){fallo(x)}t.value=''}
   if(t.id==='fAnio'){fAnio=t.value;fGrupo='';sel=null;pintar()}
   if(t.id==='fGrupo'){fGrupo=t.value;sel=null;pintar()}});
