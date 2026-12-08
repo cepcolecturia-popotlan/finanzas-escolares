@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finanzas Escolares</title>
+<meta name="app-version" content="1.0.1">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -45,10 +46,10 @@ input[type=checkbox]{width:auto}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:min(420px,92vw)}
 </style>
 <div id="login"><div class="card"><h1>Finanzas Escolares</h1><p class="mut">Inicie sesión con su cuenta de Google autorizada.</p>
-  <div id="gbtn"></div><p id="loginMsg" class="mut" role="alert"></p></div></div>
+  <div id="gbtn"></div><p id="loginMsg" class="mut" role="alert"></p><p class="mut" style="font-size:11px;margin-top:14px">Versión <span class="ver"></span></p></div></div>
 <div id="app">
 <header>
-  <div><h1>Finanzas Escolares</h1></div>
+  <div><h1>Finanzas Escolares <small class="mut" style="font-size:11px;font-weight:400">v<span class="ver"></span></small></h1></div>
   <div class="row" style="margin:0;align-items:center"><div class="quien" id="quien"></div><button id="salir">Salir</button></div>
 </header>
 <main><div id="saldos"></div></main>
@@ -280,12 +281,15 @@ function pedirMotivo(txt,fn){const d=$('#dlg');$('#dlgTxt').textContent=txt;$('#
 function fallo(e){const m=e instanceof Falta?e.message:'Error inesperado.';if(!(e instanceof Falta))console.error(e);aviso(m,true);
   if(!document.body.classList.contains('on'))$('#loginMsg').textContent=m}
 
+const VERSION=document.querySelector('meta[name="app-version"]').content;
+document.querySelectorAll('.ver').forEach(e=>e.textContent=VERSION);console.info('Finanzas Escolares v'+VERSION);
+
 /* ---------- Comunicación con el servidor (Google Apps Script) ---------- */
 async function api(accion,datos){
   exige(CFG.API&&CFG.CLIENT_ID,'La aplicación no está configurada (config.js).');
   exige(token,'Inicie sesión.');
   let r,j;
-  try{r=await fetch(CFG.API,{method:'POST',body:JSON.stringify({token,accion,datos:datos||{}})})}catch(e){throw new Falta('No hay conexión con el servidor. Revise su internet e intente de nuevo.')}
+  try{r=await fetch(CFG.API,{method:'POST',body:JSON.stringify({token,accion,datos:datos||{}}),signal:AbortSignal.timeout(60000)})}catch(e){console.error(e);throw new Falta(e&&e.name==='TimeoutError'?'El servidor tardó demasiado en responder. Intente de nuevo.':'No hay conexión con el servidor. Revise su internet y que la implementación de Apps Script permita acceso a "Cualquier persona".')}
   try{j=await r.json()}catch(e){throw new Falta('Respuesta no válida del servidor.')}
   if(!j.ok){if(j.codigo==='NOAUTH'||j.codigo==='SINACCESO')sesionInvalida(j.error,j.codigo==='SINACCESO');throw new Falta(j.error||'Error del servidor.')}
   user=j.usuario;db=j.db;return j;
@@ -295,6 +299,7 @@ function mostrarLogin(msg){document.body.classList.remove('on');$('#loginMsg').t
 function sesionInvalida(msg,sinAcceso){token=null;if(sinAcceso){user=null;db=null}try{sessionStorage.removeItem('fe_tk')}catch(e){}mostrarLogin(msg);
   try{if(!sinAcceso)google.accounts.id.prompt()}catch(e){}}
 async function entrar(cred){token=cred;try{sessionStorage.setItem('fe_tk',cred)}catch(e){}
+  $('#loginMsg').textContent='Verificando acceso… (la primera vez puede tardar unos segundos)';
   try{await api('cargar');document.body.classList.add('on');pintar()}catch(x){fallo(x)}}
 function iniciarGoogle(){
   if(!(CFG.API&&CFG.CLIENT_ID)){mostrarLogin('Falta configurar config.js (API y CLIENT_ID). Vea la guía de instalación.');return}
