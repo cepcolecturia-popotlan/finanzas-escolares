@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finanzas Escolares</title>
 <link rel="icon" id="ico" href="">
-<meta name="app-version" content="1.2.0">
+<meta name="app-version" content="1.3.0">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -20,6 +20,17 @@ main,header,nav{width:100%;padding:0 20px}h1{font-size:20px;margin:0}h2{font-siz
 #app{display:none}body.on #app{display:block}body.on #login{display:none}
 .marca{display:flex;align-items:center;gap:12px}.marca img{height:56px;width:auto}.marca h1{line-height:1.1}.marca small.esc{display:block;color:var(--mut);font-size:14px;font-weight:400;margin-top:2px}
 #login .marca{flex-direction:column;gap:8px}#login .marca img{height:110px}#login .marca small.esc{font-size:15px}
+.drop{display:block;position:relative;border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;color:var(--mut);margin-bottom:6px}.drop.on,.drop:hover,.drop:focus-within{border-color:var(--acc);color:var(--ink)}
+.noprint{}
+@media print{
+:root{--bg:#fff;--card:#fff;--ink:#000;--mut:#333;--line:#888;--acc:#000;--bad:#000;--warn:#000}
+@page{size:landscape;margin:12mm}
+header,nav,#saldos,.noprint,#msg,dialog{display:none!important}
+body{background:#fff!important;color:#000!important;font-size:12px}main{padding:0}.card{border:none!important;padding:0!important}
+th{position:static!important}.tw{overflow:visible!important}.scroll{max-height:none!important;overflow:visible!important}
+}
+.selrow td{background:rgba(127,127,127,.12)}
+#dlgEst{width:min(900px,95vw);max-height:90vh;overflow:auto}
 .who{font-size:12px;word-break:break-all;min-width:120px}
 .quien{font-size:13px;color:var(--mut);text-align:right}
 </style>
@@ -61,6 +72,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);co
 <main id="vista"></main>
 </div>
 <div id="msg" role="status"></div>
+<dialog id="dlgEst" aria-labelledby="estTitulo"><div class="row" style="justify-content:space-between;align-items:center;margin:0 0 8px;flex-wrap:nowrap"><h2 id="estTitulo" style="margin:0"></h2><button data-a="estCerrar" aria-label="Cerrar">✕ Cerrar</button></div><div id="estBody"></div></dialog>
 <dialog id="dlg"><p id="dlgTxt"></p><label>Motivo<input id="dlgMot"></label><div class="row" style="margin:12px 0 0"><button id="dlgNo">Cancelar</button><button class="pri" id="dlgSi">Confirmar</button></div></dialog>
 <datalist id="alumnos"></datalist>
 <script>
@@ -76,7 +88,7 @@ const fecha=f=>f.split('-').reverse().join('/');
 const CFG=window.CFG||{};
 let token=null,user=null,db=null,ocupado=false;
 let uEdit=null,uf={nombre:'',correo:'',rol:'Secretaria',on:true};
-let tab='recibos',lineas=[{}],consulta='',sel=null,fAnio=null,fGrupo='',imp=null;
+let tab='recibos',lineas=[{}],consulta='',sel=null,fAnio=null,fGrupo='',imps=[],sIdx=0,rDesde='',rHasta='';
 const rol=()=>user&&user.rol, dir=()=>rol()==='Director';
 let tm;function aviso(t,err){const m=$('#msg');m.textContent=t;m.className=err?'err':'';m.style.display='block';clearTimeout(tm);tm=setTimeout(()=>m.style.display='none',4500)}
 
@@ -148,12 +160,17 @@ estudiantes(){
   const grupos=[...new Set(db.alumnos.map(a=>a.mat?.[fAnio]).filter(Boolean).map(grupo))].sort();
   if(fGrupo&&!grupos.includes(fGrupo))fGrupo='';
   return `<div class="card"><h2>Cargar listado de matrícula (PDF de SIGES)</h2>
-  <p class="mut">Un PDF por grado y sección. Los estudiantes se identifican por NIE: no se duplican, se actualizan el nombre y el grado del año lectivo, y nunca se borran. Los estudiantes no se pueden digitar a mano.</p>
-  <input type="file" id="pdf" accept="application/pdf" aria-label="PDF de SIGES"><div id="impRes">${impHtml()}</div></div>
+  <p class="mut">Un PDF por grado y sección; puede cargar varios a la vez. Los estudiantes se identifican por NIE: no se duplican, se actualizan el nombre y el grado del año lectivo, y nunca se borran. Los estudiantes no se pueden digitar a mano.</p>
+  <label class="drop" id="drop"><input type="file" id="pdf" accept="application/pdf" multiple style="position:absolute;opacity:0;width:1px;height:1px" aria-label="PDF de SIGES"><b>Arrastre aquí uno o varios PDF</b> o haga clic para seleccionarlos</label><div id="impRes"></div></div>
   <div class="card"><h2>Estudiantes (${db.alumnos.length})</h2><div class="row">${campo('NIE o nombre','q',`value="${esc(consulta)}"`)}
   <label>Año lectivo<select id="fAnio"><option value="">Todos (último grado)</option>${anios.map(y=>`<option ${y===fAnio?'selected':''}>${y}</option>`).join('')}</select></label>
   <label>Grado y sección<select id="fGrupo"><option value="">Todos</option>${grupos.map(g=>`<option ${g===fGrupo?'selected':''}>${esc(g)}</option>`).join('')}</select></label></div>
   <div id="res">${resultados()}</div></div>`;
+},
+reportes(){
+  if(!rDesde){const d=hoy();rDesde=d.slice(0,8)+'01';rHasta=d}
+  return `<div class="card noprint"><h2>Reportes</h2><div class="row">${campo('Desde','rDesde',`type="date" value="${rDesde}"`)}${campo('Hasta','rHasta',`type="date" value="${rHasta}"`)}<button class="pri" data-a="imprimir">Imprimir</button></div>
+  <p class="mut">Reportes de apoyo, calculados con lo registrado en el sistema. No sustituyen el libro diario oficial del centro.</p></div><div id="repOut">${reporteHtml()}</div>`;
 },
 mantenimiento(){
   if(!dir())return `<div class="card">Disponible solo para el Director.</div>`;
@@ -172,34 +189,67 @@ mantenimiento(){
   <div class="card"><h2>Bitácora</h2>${tabla(['Cuándo','Usuario','Acción'],db.bitacora.slice(0,30).map(b=>`<tr><td>${esc(b.t)}</td><td>${esc(b.u)}</td><td>${esc(b.a)}</td></tr>`).join(''))}</div>`;
 }};
 
+function movimientos(){
+  const L=[],R=db.recibos.filter(r=>r.est!=='anulado');
+  db.recibos.forEach(r=>{const an=r.est==='anulado',t=an?0:total(r);
+    L.push({f:r.f,en:r.en||'',o:1,doc:'Recibo '+num4(r.num),txt:an?'ANULADO'+(r.motivo?' — '+r.motivo:''):r.lin.map(l=>l.cat+(l.nie?' · '+(alumno(l.nie)?.n||l.nie):'')).join('; '),ing:t,egr:0,ef:t,caja:0,banco:0,anul:an})});
+  db.remesas.forEach(m=>{const an=m.est==='anulado';
+    L.push({f:m.f,en:m.en||'',o:2,doc:'Remesa '+m.tx,txt:an?'ANULADA'+(m.motivo?' — '+m.motivo:''):'Depósito a '+db.cfg.banco+' (recibos '+R.filter(r=>r.rem===m.id).map(r=>num4(r.num)).join(', ')+')',ing:0,egr:0,ef:an?0:-m.m,caja:0,banco:an?0:m.m,anul:an})});
+  const T={caja:'Caja chica',cheque:'Cheque',repo:'Reposición de caja chica'};
+  db.egresos.forEach(e=>{const an=e.est==='anulado',m=an?0:e.m,rp=e.tipo==='repo';
+    L.push({f:e.f,en:e.en||'',o:3,doc:T[e.tipo]+' '+e.ref,txt:an?'ANULADO'+(e.motivo?' — '+e.motivo:''):e.desc,ing:0,egr:rp?0:m,ef:0,caja:e.tipo==='cheque'?0:(rp?m:-m),banco:e.tipo==='caja'?0:-m,anul:an})});
+  return L.sort((a,b)=>a.f.localeCompare(b.f)||a.en.localeCompare(b.en)||a.o-b.o);
+}
+function reporteHtml(){
+  const d=rDesde,h=rHasta;if(!d||!h||d>h)return '<div class="card">Indique un rango de fechas válido (Desde no puede ser posterior a Hasta).</div>';
+  let ef=db.cfg.iniEf,ca=db.cfg.iniCaja,ba=db.cfg.iniBanco,ti=0,te=0;const M=movimientos();
+  M.filter(x=>x.f<d).forEach(x=>{ef+=x.ef;ca+=x.caja;ba+=x.banco});
+  const ini=`<tr><td colspan="5"><b>Saldo al inicio (${fecha(d)})</b></td><td class="n"><b>${$$(ef)}</b></td><td class="n"><b>${$$(ca)}</b></td><td class="n"><b>${$$(ba)}</b></td></tr>`;
+  const en=M.filter(x=>x.f>=d&&x.f<=h),fil=en.map(x=>{ef+=x.ef;ca+=x.caja;ba+=x.banco;ti+=x.ing;te+=x.egr;
+    return `<tr class="${x.anul?'void':''}"><td>${fecha(x.f)}</td><td>${esc(x.doc)}</td><td>${esc(x.txt)}</td><td class="n">${x.ing?$$(x.ing):''}</td><td class="n">${x.egr?$$(x.egr):''}</td><td class="n">${$$(ef)}</td><td class="n">${$$(ca)}</td><td class="n">${$$(ba)}</td></tr>`}).join('');
+  const fin=`<tr><td colspan="3"><b>Totales y saldos al ${fecha(h)}</b></td><td class="n"><b>${$$(ti)}</b></td><td class="n"><b>${$$(te)}</b></td><td class="n"><b>${$$(ef)}</b></td><td class="n"><b>${$$(ca)}</b></td><td class="n"><b>${$$(ba)}</b></td></tr>`;
+  const rec=db.recibos.filter(r=>r.f>=d&&r.f<=h),lin=vivos(rec).flatMap(r=>r.lin);
+  const cats=[...new Set(lin.map(l=>l.cat))].sort((a,b)=>a.localeCompare(b,'es'));
+  const eg=vivos(db.egresos).filter(e=>e.f>=d&&e.f<=h),sg=t=>suma(eg.filter(e=>e.tipo===t),e=>e.m);
+  const res=`<h2 style="margin-top:18px">Ingresos por categoría</h2>`+tabla(['Categoría','Líneas','$Total'],cats.map(c=>{const l=lin.filter(x=>x.cat===c);return `<tr><td>${esc(c)}</td><td>${l.length}</td><td class="n">${$$(suma(l,x=>x.m))}</td></tr>`}).join('')+(cats.length?`<tr><td colspan="2"><b>Total ingresos</b></td><td class="n"><b>${$$(suma(lin,x=>x.m))}</b></td></tr>`:''))
+   +`<h2 style="margin-top:18px">Egresos y traslados</h2>`+tabla(['Concepto','$Total'],[['Egresos de caja chica',sg('caja')],['Egresos con cheque',sg('cheque')],['Total egresos',sg('caja')+sg('cheque')],['Reposiciones de caja chica (traslado banco → caja chica)',sg('repo')],['Remesas depositadas (traslado efectivo → banco)',suma(vivos(db.remesas).filter(m=>m.f>=d&&m.f<=h),m=>m.m)]].map((x,i)=>`<tr><td>${i===2?'<b>'+x[0]+'</b>':esc(x[0])}</td><td class="n">${i===2?'<b>'+$$(x[1])+'</b>':$$(x[1])}</td></tr>`).join(''))
+   +`<p class="mut" style="margin-top:10px">Recibos en el período: ${rec.length} (anulados: ${rec.filter(r=>r.est==='anulado').length}).</p>`;
+  return `<div class="card"><div class="marca" style="margin-bottom:10px"><img src="${LOGO}" alt="" style="height:56px"><div><b style="font-size:17px">Centro Escolar de Popotlán</b><small class="esc">Libro diario de apoyo · del ${fecha(d)} al ${fecha(h)}</small></div></div>
+  ${tabla(['Fecha','Documento','Detalle','$Ingresos','$Egresos','$Efectivo por remesar','$Caja chica','$Banco'],ini+fil+fin)}${res}
+  <div class="row" style="margin-top:34px"><div style="flex:1;border-top:1px solid var(--ink);padding-top:4px;text-align:center">Elaboró (Secretaria)</div><div style="flex:1;border-top:1px solid var(--ink);padding-top:4px;text-align:center">Revisó (Director)</div></div>
+  <p class="mut">Generado el ${fecha(hoy())} por ${esc(user.email)}.</p></div>`;
+}
 function filtrados(){
   return db.alumnos.filter(a=>{const m=fAnio?a.mat?.[fAnio]:ultima(a);if(fAnio&&!m)return false;if(fGrupo&&(!m||grupo(m)!==fGrupo))return false;return coincide(a,consulta)}).sort((a,b)=>a.n.localeCompare(b.n,'es'));
 }
 function resultados(){
   const l=filtrados();
   let h=`<p class="mut">${l.length} estudiante(s)${l.length>100?' · mostrando los primeros 100, refine la búsqueda':''}</p><div class="${l.length>12?'scroll':''}">`+tabla(['NIE','Nombre','Grado y sección','Estado',''],l.slice(0,100).map(a=>{const m=fAnio?a.mat?.[fAnio]:ultima(a);return `<tr><td>${esc(a.nie)}</td><td>${esc(a.n)}</td><td>${esc(grupo(m))}${!fAnio&&ultimoAnio(a)?' · '+ultimoAnio(a):''}</td><td>${esc(m?.e||'')}</td><td>${btn('ver',a.nie,'Historial')}</td></tr>`}).join(''))+'</div>';
-  const a=sel&&alumno(sel);if(!a)return h;
-  h+=`<h2 style="margin-top:16px">Matrícula de ${esc(a.n)}</h2>`+tabla(['Año','Grado y sección','Estado'],Object.keys(a.mat||{}).sort().reverse().map(y=>`<tr><td>${y}</td><td>${esc(grupo(a.mat[y]))}</td><td>${esc(a.mat[y].e)}</td></tr>`).join(''));
-  const p=vivos(db.recibos).flatMap(r=>r.lin.filter(l=>l.nie===sel).map(l=>({...l,f:r.f,num:r.num}))).sort((x,y)=>y.f.localeCompare(x.f));
-  h+=`<h2 style="margin-top:16px">Aportes de ${esc(a.n)}</h2>`;
+  return h;
+}
+function historialHtml(a){
+  const p=vivos(db.recibos).flatMap(r=>r.lin.filter(l=>l.nie===a.nie).map(l=>({...l,f:r.f,num:r.num}))).sort((x,y)=>y.f.localeCompare(x.f));
   const años=[...new Set(p.map(x=>x.f.slice(0,4)))];
-  return h+(años.length?años.map(y=>{const l=p.filter(x=>x.f.startsWith(y));return `<p><b>Año ${y}: ${$$(suma(l,x=>x.m))}</b></p>`+tabla(['Fecha','Recibo','Categoría','$Monto'],l.map(x=>`<tr><td>${fecha(x.f)}</td><td>${num4(x.num)}</td><td>${esc(x.cat)}</td><td class="n">${$$(x.m)}</td></tr>`).join(''))}).join(''):'<p class="mut">Sin aportes registrados.</p>');
+  return `<p class="mut">NIE ${esc(a.nie)}</p><h2>Matrícula</h2>`+tabla(['Año','Grado y sección','Estado'],Object.keys(a.mat||{}).sort().reverse().map(y=>`<tr><td>${y}</td><td>${esc(grupo(a.mat[y]))}</td><td>${esc(a.mat[y].e)}</td></tr>`).join(''))
+  +`<h2 style="margin-top:16px">Aportes</h2>`+(años.length?años.map(y=>{const l=p.filter(x=>x.f.startsWith(y));return `<p><b>Año ${y}: ${$$(suma(l,x=>x.m))}</b></p>`+tabla(['Fecha','Recibo','Categoría','$Monto'],l.map(x=>`<tr><td>${fecha(x.f)}</td><td>${num4(x.num)}</td><td>${esc(x.cat)}</td><td class="n">${$$(x.m)}</td></tr>`).join(''))}).join(''):'<p class="mut">Sin aportes registrados.</p>');
 }
 function pintar(){
   if(!db||!user)return;
   $('#quien').innerHTML=esc(user.nombre)+'<br>'+esc(user.rol)+' · '+esc(user.email);
   const s=saldos();
   const k=(t,v,n)=>`<div class="kpi"><span>${t}</span><b>${$$(v)}</b><small>${n}</small></div>`;
-  $('#saldos').innerHTML=k('Efectivo por remesar',s.ef,'Recibos sin depositar')+k('Caja chica',s.caja,'Autorizada: '+$$(db.cfg.fondo))+k('Banco (según libros)',s.banco,s.circ?'Cheques sin cobrar: '+$$(s.circ):esc(db.cfg.banco))+k('Total disponible',s.ef+s.caja+s.banco,'Suma de los tres');
-  $('#nav').innerHTML=[['recibos','Recibos'],['remesas','Remesas'],['egresos','Egresos'],['estudiantes','Estudiantes'],...(dir()?[['mantenimiento','Mantenimiento']]:[])].map(t=>`<button data-tab="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('');
+  $('#saldos').innerHTML=k('Efectivo por remesar',s.ef,'Recibos sin depositar')+k('Caja chica',s.caja,'Autorizada: '+$$(db.cfg.fondo)+(db.cfg.fondo>0&&s.caja>db.cfg.fondo?' · ⚠ supera lo autorizado':''))+k('Banco (según libros)',s.banco,s.circ?'Cheques sin cobrar: '+$$(s.circ):esc(db.cfg.banco))+k('Total disponible',s.ef+s.caja+s.banco,'Suma de los tres');
+  $('#nav').innerHTML=[['recibos','Recibos'],['remesas','Remesas'],['egresos','Egresos'],['estudiantes','Estudiantes'],['reportes','Reportes'],...(dir()?[['mantenimiento','Mantenimiento']]:[])].map(t=>`<button data-tab="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('');
   $('#alumnos').innerHTML=db.alumnos.map(a=>`<option value="${esc(a.nie+' · '+a.n)}">${esc(grupo(ultima(a)))}</option>`).join('');
   $('#vista').innerHTML=V[tab]();
   if(tab==='recibos')totalRecibo();
+  if(tab==='estudiantes')renderImp();
   if(tab==='egresos')ajustarEgreso();
 }
 function ajustarEgreso(){const t=$('#eTipo');if(!t)return;const r=t.value==='repo',n=+$('#eCant').value,f=db.cfg.fondo,c=saldos().caja;
   $('#bMonto').style.display=r?'none':'';$('#bCant').style.display=r?'':'none';
-  $('#ePrev').textContent=r?(f>0?`Cheque por ${$$(n*f)} (${n} × ${$$(f)}). La caja chica quedará en ${$$(c+n*f)}.`:'Configure el monto autorizado de caja chica en Mantenimiento.'):''}
+  const q=c+n*f,ex=r&&f>0&&q>f;$('#ePrev').style.color=ex?'var(--warn)':'var(--acc)';
+  $('#ePrev').textContent=r?(f>0?`Cheque por ${$$(n*f)} (${n} × ${$$(f)}). La caja chica quedará en ${$$(q)}.`+(ex?` ⚠ Supera en ${$$(q-f)} el monto autorizado (solo aviso; puede guardar).`:''):'Configure el monto autorizado de caja chica en Mantenimiento.'):''}
 function totalRecibo(){$('#rTot').textContent='Total: '+$$(suma(lineas,l=>cents(l.m||0)||0))}
 
 /* ---------- Carga de estudiantes desde PDF de SIGES ---------- */
@@ -254,43 +304,80 @@ function analizarSiges(pags){
   const sp=m.sec.split(/\s+-\s+/).map(limpia);
   return {sede:m.sede,sedeCod:(m.sede.match(/^\d+/)||[''])[0],serv:m.serv,anio:(m.anio.match(/\d{4}/)||[''])[0],g:seg.join(' - ')||m.serv,s:sp[0]||'',t:sp.slice(1).join(' - '),rows,avisos};
 }
-function validarImp(){
-  if(!/^\d{4}$/.test(imp.anio)||+imp.anio<2000||+imp.anio>+hoy().slice(0,4)+1)return 'Año lectivo no válido.';
-  if(!imp.g)return 'Indique el grado.';
-  if(!imp.s)return 'Indique la sección.';
-  if(db.cfg.sede&&imp.sedeCod&&db.cfg.sede.cod!==imp.sedeCod)return 'El PDF pertenece a otra sede ('+imp.sede+'). No se puede cargar.';
+/* ---------- Carga de PDF de SIGES: uno o varios archivos a la vez ---------- */
+const clave=m=>[m.anio,norm(m.g),norm(m.s),norm(m.t)].join('|');
+function validarImp(m,i){
+  if(!/^\d{4}$/.test(m.anio)||+m.anio<2000||+m.anio>+hoy().slice(0,4)+1)return 'Año lectivo no válido.';
+  if(!m.g)return 'Indique el grado.';
+  if(!m.s)return 'Indique la sección.';
+  if(db.cfg.sede&&m.sedeCod&&db.cfg.sede.cod!==m.sedeCod)return 'El PDF pertenece a otra sede ('+m.sede+'). No se puede cargar.';
+  const o=imps.findIndex((x,j)=>j<i&&x.rows&&x.estado!=='error'&&clave(x)===clave(m));
+  if(o>=0)return 'Repetido: el archivo "'+imps[o].archivo+'" ya es de este grado y sección.';
   return '';
 }
-function diferencias(){
-  const nm={g:imp.g,s:imp.s,t:imp.t};
-  return imp.rows.map(r=>{
+function diferencias(m){
+  const nm={g:m.g,s:m.s,t:m.t};
+  return m.rows.map(r=>{
     const a=alumno(r.nie);if(!a)return{r,k:'nuevo',t:'Nuevo'};
-    const d=[],m=a.mat?.[imp.anio];
-    if(!m){const u=ultima(a);d.push('Grado: '+(u?grupo(u)+' → ':'')+grupo(nm))}
-    else{if(m.g!==imp.g||m.s!==imp.s||(m.t||'')!==imp.t)d.push('Grado: '+grupo(m)+' → '+grupo(nm));if(m.e!==r.e)d.push('Estado: '+m.e+' → '+r.e)}
+    const d=[],x=a.mat?.[m.anio];
+    if(!x){const u=ultima(a);d.push('Grado: '+(u?grupo(u)+' → ':'')+grupo(nm))}
+    else{if(x.g!==m.g||x.s!==m.s||(x.t||'')!==m.t)d.push('Grado: '+grupo(x)+' → '+grupo(nm));if(x.e!==r.e)d.push('Estado: '+x.e+' → '+r.e)}
     if(a.n!==r.n)d.push('Nombre: '+a.n+' → '+r.n);
     return d.length?{r,k:'cambio',t:'Actualiza · '+d.join(' · ')}:{r,k:'igual',t:'Sin cambios'};
   });
 }
-function impTabla(){
-  const c=k=>imp.dif.filter(x=>x.k===k).length;
-  return `<p><b>${imp.dif.length}</b> estudiantes leídos · <span class="ok">${c('nuevo')} nuevos</span> · <span class="cb">${c('cambio')} con cambios</span> · ${c('igual')} sin cambios</p>
-  <div class="scroll">`+tabla(['No.','NIE','Nombre','Estado en la app'],imp.dif.map(x=>`<tr><td>${x.r.no}</td><td>${esc(x.r.nie)}</td><td>${esc(x.r.n)}</td><td class="${x.k==='nuevo'?'ok':x.k==='cambio'?'cb':'mut'}">${esc(x.t)}</td></tr>`).join(''))+'</div>';
+const conteo=m=>{const c=k=>m.dif.filter(x=>x.k===k).length;return{n:c('nuevo'),c:c('cambio'),i:c('igual')}};
+const pendiente=(m,i)=>(m.estado==='listo'||m.estado==='fallo')&&!validarImp(m,i);
+function impTabla(m){
+  const c=conteo(m);
+  return `<p><b>${m.dif.length}</b> estudiantes leídos · <span class="ok">${c.n} nuevos</span> · <span class="cb">${c.c} con cambios</span> · ${c.i} sin cambios</p>
+  <div class="scroll">`+tabla(['No.','NIE','Nombre','Estado en la app'],m.dif.map(x=>`<tr><td>${x.r.no}</td><td>${esc(x.r.nie)}</td><td>${esc(x.r.n)}</td><td class="${x.k==='nuevo'?'ok':x.k==='cambio'?'cb':'mut'}">${esc(x.t)}</td></tr>`).join(''))+'</div>';
 }
 function impHtml(){
-  if(!imp)return '';
-  return `<div style="margin-top:12px"><div class="row">${campo('Año lectivo','iAnio',`inputmode="numeric" value="${esc(imp.anio)}"`)}${campo('Grado','iG',`value="${esc(imp.g)}"`)}${campo('Sección','iS',`value="${esc(imp.s)}"`)}${campo('Turno','iT',`value="${esc(imp.t)}"`)}</div>
-  <p class="mut">Sede: ${esc(imp.sede)} · Servicio: ${esc(imp.serv)}. Verifique estos datos antes de confirmar.</p>
-  ${imp.avisos.map(a=>`<p style="color:var(--warn)">⚠ ${esc(a)}</p>`).join('')}<p id="impBloq" style="color:var(--bad);font-weight:600"></p>
-  <div id="impTab"></div><div class="row" style="margin-top:10px"><button data-a="impNo">Cancelar</button><button class="pri" id="impSi" data-a="impSi">Confirmar carga</button></div></div>`;
+  if(!imps.length)return '';
+  return `<div id="impLista" style="margin-top:12px"></div><div id="impForm"></div><div id="impTab"></div>
+  <div class="row" style="margin-top:10px"><button data-a="impNo">Limpiar lista</button><button class="pri" id="impSi" data-a="impSi">Confirmar carga</button><span id="impResumen" class="mut"></span></div>`;
 }
+function pintarForm(){
+  const m=imps[sIdx],el=$('#impForm');if(!el)return;
+  if(!m||!m.rows||m.estado==='ok'){el.innerHTML='';return}
+  el.innerHTML=`<h2 style="margin-top:14px">Revisar: ${esc(m.archivo)}</h2><div class="row">${campo('Año lectivo','iAnio',`inputmode="numeric" value="${esc(m.anio)}"`)}${campo('Grado','iG',`value="${esc(m.g)}"`)}${campo('Sección','iS',`value="${esc(m.s)}"`)}${campo('Turno','iT',`value="${esc(m.t)}"`)}</div>
+  <p class="mut">Sede: ${esc(m.sede)} · Servicio: ${esc(m.serv)}. Verifique estos datos antes de confirmar.</p>
+  ${m.avisos.map(a=>`<p style="color:var(--warn)">⚠ ${esc(a)}</p>`).join('')}<p id="impBloq" style="color:var(--bad);font-weight:600"></p>`;
+}
+const estadoImp=(m,i)=>{
+  if(m.estado==='error')return `<span style="color:var(--bad)">${esc(m.msg)}</span>`;
+  if(m.estado==='ok')return `<span class="ok">Cargado · ${m.res.n} nuevos, ${m.res.c} actualizados, ${m.res.i} sin cambios</span>`;
+  if(m.estado==='fallo')return `<span style="color:var(--bad)">No se cargó: ${esc(m.msg)}</span>`;
+  const e=validarImp(m,i);return e?`<span style="color:var(--bad)">${esc(e)}</span>`:'<span class="ok">Listo para cargar</span>';
+};
 function actualizarImp(){
-  imp.dif=diferencias();const e=validarImp();
-  $('#impTab').innerHTML=impTabla();$('#impBloq').textContent=e;$('#impSi').disabled=!!e;
+  const L=$('#impLista');if(!L)return;
+  imps.forEach(m=>{if(m.rows&&m.estado!=='ok')m.dif=diferencias(m)});
+  L.innerHTML=tabla(['Archivo','Año','Grado y sección','Leídos','Nuevos','Con cambios','Estado',''],imps.map((m,i)=>{
+    const c=m.rows?(m.estado==='ok'?m.res:conteo(m)):null;
+    return `<tr class="${i===sIdx?'selrow':''}"><td class="who">${esc(m.archivo)}</td><td>${esc(m.anio||'')}</td><td>${m.rows?esc(grupo({g:m.g,s:m.s,t:m.t})):'—'}</td><td>${m.rows?m.rows.length:'—'}</td><td>${c?c.n:'—'}</td><td>${c?c.c:'—'}</td><td>${estadoImp(m,i)}</td>
+    <td>${m.rows&&m.estado!=='ok'?btn('impVer',i,'Revisar'):''} ${m.estado==='ok'?'':btn('impQuitar',i,'Quitar')}</td></tr>`}).join(''));
+  const m=imps[sIdx];
+  if($('#impTab'))$('#impTab').innerHTML=m&&m.rows&&m.estado!=='ok'?impTabla(m):'';
+  if($('#impBloq'))$('#impBloq').textContent=m&&m.rows?validarImp(m,sIdx):'';
+  const n=imps.filter(pendiente).length;
+  $('#impSi').disabled=!n;$('#impSi').textContent=n?'Confirmar carga ('+n+(n===1?' archivo)':' archivos)'):'Confirmar carga';
+  $('#impResumen').textContent=imps.length+' archivo(s) en la lista';
 }
-async function cargarPdf(f){
-  exige(/\.pdf$/i.test(f.name)||f.type==='application/pdf','Seleccione un archivo PDF.');exige(f.size<15e6,'El archivo es demasiado grande.');
-  imp=analizarSiges(await leerPdf(f));$('#impRes').innerHTML=impHtml();actualizarImp();
+function renderImp(){const r=$('#impRes');if(!r)return;r.innerHTML=impHtml();if(imps.length){pintarForm();actualizarImp()}}
+async function cargarPdfs(fl){
+  const files=[...fl];exige(files.length,'Seleccione al menos un PDF.');exige(imps.length+files.length<=30,'Máximo 30 PDF en la lista.');
+  aviso('Leyendo '+files.length+' archivo(s)…');const ini=imps.length;
+  for(const f of files){
+    const m={archivo:f.name,estado:'listo'};
+    try{exige(/\.pdf$/i.test(f.name)||f.type==='application/pdf','No es un archivo PDF.');exige(f.size<15e6,'El archivo es demasiado grande.');Object.assign(m,analizarSiges(await leerPdf(f)))}
+    catch(x){m.estado='error';m.msg=x instanceof Falta?x.message:'No se pudo leer el PDF.';if(!(x instanceof Falta))console.error(x)}
+    imps.push(m);
+  }
+  const p=imps.findIndex((m,i)=>i>=ini&&m.rows);sIdx=p>=0?p:Math.max(0,ini);
+  renderImp();const mal=imps.slice(ini).filter(m=>m.estado==='error').length;
+  aviso('Se leyeron '+(files.length-mal)+' de '+files.length+' archivo(s). Revise y confirme la carga.',mal>0);
 }
 
 class Falta extends Error{}
@@ -360,16 +447,26 @@ async cob(id){await api('marcarCobrado',{id:+id});pintar()},
 anR(id){const r=db.recibos.find(x=>x.num===+id);exige(!r.rem,'Está remesado. Anule primero la remesa.');pedirMotivo('Anular recibo '+num4(r.num),m=>api('anularRecibo',{num:r.num,motivo:m}))},
 anM(id){const x=db.remesas.find(y=>y.id===+id);exige(saldos().banco>=x.m,'El banco quedaría en negativo.');pedirMotivo('Anular remesa '+x.tx,m=>api('anularRemesa',{id:x.id,motivo:m}))},
 anE(id){const e=db.egresos.find(x=>x.id===+id);exige(!(e.tipo==='repo'&&saldos().caja<e.m),'La caja chica quedaría en negativo.');pedirMotivo('Anular movimiento '+e.ref,m=>api('anularEgreso',{id:e.id,motivo:m}))},
-ver(nie){sel=nie;$('#res').innerHTML=resultados()},
+ver(nie){const a=alumno(nie);exige(a,'Estudiante no encontrado.');$('#estTitulo').textContent=a.n;$('#estBody').innerHTML=historialHtml(a);$('#dlgEst').showModal()},
+imprimir(){window.print()},
+estCerrar(){$('#dlgEst').close()},
 async cat(){const n=val('cNom');exige(n,'Escriba el nombre.');await api('crearCategoria',{n,est:val('cEst')==='1'});pintar()},
 async catOn(i){await api('cambiarCategoria',{n:db.cats[+i].n,campo:'on'});pintar()},
 async catEst(i){await api('cambiarCategoria',{n:db.cats[+i].n,campo:'est'});pintar()},
+impVer(i){sIdx=+i;pintarForm();actualizarImp()},
+impQuitar(i){imps.splice(+i,1);sIdx=Math.min(sIdx,Math.max(0,imps.length-1));renderImp()},
 async impSi(){
-  exige(imp,'No hay una carga pendiente.');const e=validarImp();exige(!e,e);const y=imp.anio;
-  aviso('Guardando la carga…');
-  const j=await api('importarEstudiantes',{anio:imp.anio,g:imp.g,s:imp.s,t:imp.t,sedeCod:imp.sedeCod,sede:imp.sede,rows:imp.rows.map(r=>({nie:r.nie,n:r.n,e:r.e,v:r.v}))});
-  imp=null;fAnio=y;fGrupo='';pintar();aviso(j.msg)},
-impNo(){imp=null;$('#impRes').innerHTML=''},
+  const cola=imps.map((m,i)=>({m,i})).filter(x=>pendiente(x.m,x.i));exige(cola.length,'No hay cargas válidas para confirmar.');
+  let ok=0,mal=0,tot=0;
+  for(const {m} of cola){
+    aviso('Guardando '+m.archivo+'…');m.res=conteo(m);
+    try{const j=await api('importarEstudiantes',{anio:m.anio,g:m.g,s:m.s,t:m.t,sedeCod:m.sedeCod,sede:m.sede,rows:m.rows.map(r=>({nie:r.nie,n:r.n,e:r.e,v:r.v}))});
+      m.estado='ok';m.msg=j.msg;ok++;tot+=m.rows.length;fAnio=m.anio}
+    catch(x){m.estado='fallo';m.msg=x instanceof Falta?x.message:'Error inesperado.';mal++;if(!(x instanceof Falta))console.error(x);if(!token)break}
+  }
+  fGrupo='';pintar();
+  aviso(mal?`Se cargaron ${ok} archivo(s) y fallaron ${mal}. Revise la lista.`:`Carga aplicada: ${ok} archivo(s), ${tot} estudiante(s).`,mal>0)},
+impNo(){imps=[];sIdx=0;renderImp()},
 uEd(c){const x=(db.usuarios||[]).find(u=>u.correo===c);exige(x,'Usuario no encontrado.');uEdit=c;uf={nombre:x.nombre,correo:x.correo,rol:x.rol,on:x.on};pintar();$('#uNom').focus()},
 uCancel(){uEdit=null;uf={nombre:'',correo:'',rol:'Secretaria',on:true};pintar()},
 async uGuardar(){
@@ -394,13 +491,23 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
 document.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.l){lineas[t.dataset.i][t.dataset.l]=t.value;totalRecibo()}
   if(t.id==='q'){consulta=t.value;sel=null;$('#res').innerHTML=resultados()}
-  if(imp&&{iAnio:'anio',iG:'g',iS:'s',iT:'t'}[t.id]){imp[{iAnio:'anio',iG:'g',iS:'s',iT:'t'}[t.id]]=limpia(t.value);actualizarImp()}
+  if(imps[sIdx]&&imps[sIdx].rows&&{iAnio:'anio',iG:'g',iS:'s',iT:'t'}[t.id]){imps[sIdx][{iAnio:'anio',iG:'g',iS:'s',iT:'t'}[t.id]]=limpia(t.value);actualizarImp()}
   if(t.classList.contains('chk'))$('#mTot').textContent='Seleccionado: '+$$(suma([...document.querySelectorAll('.chk:checked')],c=>total(db.recibos.find(r=>r.num===+c.value))))});
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='eTipo'||t.id==='eCant')ajustarEgreso();
-  if(t.id==='pdf'){const f=t.files[0];if(!f)return;try{await cargarPdf(f)}catch(x){fallo(x)}t.value=''}
+  if(t.id==='pdf'){const fl=[...t.files];t.value='';if(!fl.length)return;try{await cargarPdfs(fl)}catch(x){fallo(x)}}
+  if(t.id==='rDesde'||t.id==='rHasta'){if(t.id==='rDesde')rDesde=t.value;else rHasta=t.value;$('#repOut').innerHTML=reporteHtml()}
   if(t.id==='fAnio'){fAnio=t.value;fGrupo='';sel=null;pintar()}
   if(t.id==='fGrupo'){fGrupo=t.value;sel=null;pintar()}});
+/* Arrastrar y soltar PDF: la zona #drop los recibe; fuera de ella se evita que el navegador abra el archivo */
+const tieneArchivos=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
+document.addEventListener('dragover',e=>{if(!tieneArchivos(e))return;e.preventDefault();const d=e.target.closest&&e.target.closest('#drop');document.querySelectorAll('#drop').forEach(x=>x.classList.toggle('on',x===d))});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.querySelectorAll('#drop').forEach(x=>x.classList.remove('on'))});
+document.addEventListener('drop',async e=>{if(!tieneArchivos(e))return;e.preventDefault();document.querySelectorAll('#drop').forEach(x=>x.classList.remove('on'));
+  if(!(e.target.closest&&e.target.closest('#drop')))return;
+  if(ocupado){aviso('Espere, se está procesando la acción anterior.',true);return}
+  try{await cargarPdfs([...e.dataTransfer.files])}catch(x){fallo(x)}});
+$('#dlgEst').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
 iniciarGoogle();
 </script>
 </body>
