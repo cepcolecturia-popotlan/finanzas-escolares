@@ -1,0 +1,8 @@
+# Nunca subir datos reales al repositorio
+*.pdf
+*.xls
+*.xlsx
+*.csv
+*.zip
+node_modules/
+.DS_Store
