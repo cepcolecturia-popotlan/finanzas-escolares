@@ -40,7 +40,7 @@ input[type=checkbox]{width:auto}
 .scroll{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px}.scroll table{margin:0}.scroll th{position:sticky;top:0;background:var(--card)}
 .ok{color:var(--acc)}.cb{color:var(--warn)}
 @media(max-width:600px){.linea{grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding-bottom:8px}}
-#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;padding:10px 16px;border-radius:8px;background:var(--ink);color:var(--bg);max-width:92%;display:none;z-index:5}
+#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;padding:10px 16px;border-radius:8px;background:var(--ink);color:var(--bg);max-width:92%;display:none;z-index:50}
 #msg.err{background:var(--bad);color:var(--card)}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:min(420px,92vw)}
 </style>
@@ -277,7 +277,8 @@ function pedirMotivo(txt,fn){const d=$('#dlg');$('#dlgTxt').textContent=txt;$('#
   $('#dlgNo').onclick=()=>d.close();
   $('#dlgSi').onclick=async()=>{const m=$('#dlgMot').value.trim();if(!m){$('#dlgMot').focus();return}d.close();
     if(ocupado)return;ocupado=true;try{aviso('Guardando…');const j=await fn(m);pintar();aviso(j&&j.msg||'Listo.')}catch(e){fallo(e)}finally{ocupado=false}}}
-function fallo(e){if(e instanceof Falta)aviso(e.message,true);else{console.error(e);aviso('Error inesperado.',true)}}
+function fallo(e){const m=e instanceof Falta?e.message:'Error inesperado.';if(!(e instanceof Falta))console.error(e);aviso(m,true);
+  if(!document.body.classList.contains('on'))$('#loginMsg').textContent=m}
 
 /* ---------- Comunicación con el servidor (Google Apps Script) ---------- */
 async function api(accion,datos){
